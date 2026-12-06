@@ -121,4 +121,12 @@ Before release, run `npm ci`, `npm run check`, `npm test`, and `npm pack --dry-r
 
 ## Implementation decisions
 
-The implementation uses the bounded active-provider option in the model proposal lifecycle. Pi's model registry receives an isolated prompt and only the proposal schema, with no agent tool execution and no chat transcript. Ordinary tutoring uses the named `pi_journey` system section and its scoped tools. Native Pi views display private previews locally without appending them to the model conversation. The package uses PDF.js in a local worker with size, time, and page limits. The owner-review checkpoints were skipped at the user's request. Learner approvals remain part of the extension's behavior.
+Ordinary tutoring uses the named `pi_journey` system section and its scoped tools. Native Pi views display private previews locally. The package uses PDF.js in a local worker with size, time, and page limits. The owner-review checkpoints were skipped at the user's request. Learner approvals remain part of the extension's behavior.
+
+## Setup and selected-model follow-up
+
+1. Send explicit drafting requests through the active Pi session. Supply the reviewed inputs and output schema in a text prompt, then validate the assistant's JSON locally. Keep the prompt and draft out of stored chat history and block tools for these turns. Retry an invalid draft once before returning to the existing review flow.
+2. Remove the mandatory target-outcome prompt. Ask Pi for a short display title with its baseline draft, using the learner's optional brief and reviewed sources. Keep the stored goal and plan format compatible with existing journeys.
+3. Prepopulate the start-date editor with today's local calendar date. Verify the default and a manual override through Pi's setup path, then run the full package checks.
+
+The [follow-up checklist](todo.md#setup-and-selected-model-follow-up) records acceptance and verification for these changes.

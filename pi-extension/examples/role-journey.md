@@ -1,10 +1,10 @@
 # Synthetic project journey
 
-Start Pi in an empty scratch folder that the extension can access. Enter `/journey` and choose `project`. Use this brief.
+Start Pi in an empty scratch folder that the extension can access. Enter `/journey` and choose `project`. Paste this brief into the optional learning context editor.
 
 > Build a small Python HTTP service that validates and lists tasks. Demonstrate data validation, predictable error responses, and automated tests. I have used C# interfaces professionally and have limited Python experience.
 
-Choose **4 hours per week** for **3 weeks**. Set your preferred start date and enter **hands-on practice with short worked examples** as your preference. Skip document inputs or create a synthetic CV and goal description from the example brief and select them explicitly.
+Choose **4 hours per week** for **3 weeks**. Accept today's date or enter your preferred start date. Enter **hands-on practice with short worked examples** as your preference. Skip document inputs or create a synthetic CV and goal description from the example brief and select them explicitly.
 
 1. Review the profile and requirements. The C# experience is a claim. Treat Python proficiency as unknown until assessed.
 2. Review the week buckets, prerequisites, and deliverables. Approve the plan when its scope fits the available time.

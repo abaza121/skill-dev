@@ -13,6 +13,13 @@ export const initialConcepts = [
 
 const dateString = (value: number) => new Date(value).toISOString().slice(0, 10);
 
+export function localDate(): string {
+  const now = new Date();
+  const month = String(now.getMonth() + 1).padStart(2, "0");
+  const dayOfMonth = String(now.getDate()).padStart(2, "0");
+  return `${now.getFullYear()}-${month}-${dayOfMonth}`;
+}
+
 export function calendar(input: Goal): Pick<Plan, "start" | "end" | "weeks" | "capacity"> {
   const goal = decode(goalSchema, input, "Goal");
   const start = Date.parse(`${goal.start}T00:00:00Z`);
@@ -225,7 +232,7 @@ export function plan(goal: Goal, profile: Baseline, input: Curriculum, assessed:
 
 export const activePlan = (state: State): Plan => state.plans.at(-1)!;
 
-export function progress(state: State, today = new Date().toISOString().slice(0, 10)) {
+export function progress(state: State, today = localDate()) {
   const active = activePlan(state);
   const status = new Map(state.progress.filter((item) => item.status !== "archived").map((item) => [item.activityId, item.status]));
   const scheduled = [...active.carried, ...active.schedule.map((item) => item.activityId)].map((id) => active.activities.find((item) => item.id === id)!);

@@ -4,7 +4,7 @@ Use the [implementation plan](plan.md) for product decisions, host behavior, and
 
 ## Execution record
 
-The extension is implemented under `pi-extension/`. Owner-review checkpoints were waived. Learner approval continues to govern plan activation, assessment evidence, completion, and replan. The implementation uses a bounded Pi model-registry call for explicit proposals and a structured prompt section for tutor chat. The task entries retain the original per-feature verification checklist.
+The extension is implemented under `pi-extension/`. Owner-review checkpoints were waived. Learner approval continues to govern plan activation, assessment evidence, completion, and replan. Explicit proposals use a text prompt to Pi's selected model, and tutor chat uses a structured prompt section. The task entries retain the original per-feature verification checklist.
 
 - [x] Exercise onboarding, invalid-proposal repair, lazy learning, evidence review, logging, off mode, compaction, reload, and restart through Pi 1.8.0 with a synthetic provider.
 - [x] Validate calendar budgets, dependency and evidence rules, local PDF extraction, export collisions, cross-process locking, and snapshot recovery. Hold the Windows snapshot open and verify a failed replacement retains the original bytes.
@@ -327,3 +327,29 @@ Exercise the package as a learner sees it on Windows and Linux. Document support
 
 - [ ] The complete MVP works on the documented host versions. The release matrix covers the design's acceptance tests and Windows/Linux storage recovery.
 - [ ] The package typechecks and all automated tests pass. A reviewer can run the documented example and reproduce the install and recovery checks before any publication.
+
+## Setup and selected-model follow-up
+
+### Task 17 — Run drafts as Pi prompts
+
+- [x] Planning, lesson generation, assessment, and model-assisted replanning accept locally validated JSON from the selected Pi model without declaring a proposal tool.
+- [x] Reviewed text and drafts stay out of stored chat history. Invalid output gets one repair, and workspace updates still require learner review.
+
+Verify with `npm run test:pi`. Depends on the existing proposal flow. Expected scope is `src/model.ts`, its extension wiring, and `tests/pi.test.ts`.
+
+### Task 18 — Infer the Journey display title
+
+- [x] Setup has no target-outcome prompt. The baseline draft supplies a short title from the reviewed brief and source material, with a generic title when they are sparse.
+- [x] The saved goal remains readable using the existing snapshot schema, and the inferred title appears in local views.
+
+Verify with `npm run test:pi`. Depends on Task 17. Expected scope is `src/setup.ts`, `src/schema.ts`, and `tests/pi.test.ts`.
+
+### Task 19 — Default the date to today
+
+- [x] Setup prepopulates today's local date, and either accepting it or changing it produces the chosen calendar start.
+
+Verify with `npm run test:pi`. Builds on the revised setup in Task 18. Expected scope is `src/setup.ts`, the shared calendar logic, and `tests/pi.test.ts`.
+
+### Follow-up checkpoint
+
+- [x] `npm run check`, `npm test`, and `npm pack --dry-run` pass. The README describes the setup and model behavior. The Windows sandbox skipped the existing cross-process lock test. The Pi integration test used a synthetic provider and a selected virtual model.

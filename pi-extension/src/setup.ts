@@ -1,24 +1,24 @@
 import type { ExtensionAPI, ExtensionCommandContext } from "@earendil-works/pi-coding-agent";
-import { calendar, gaps, initialConcepts, initialState, plan, validateBaseline } from "./domain.ts";
+import { calendar, gaps, initialConcepts, initialState, localDate, plan, validateBaseline } from "./domain.ts";
 import { modelName, propose } from "./model.ts";
 import { renderBaseline, renderPath } from "./report.ts";
-import { baselineSchema, curriculumSchema } from "./schema.ts";
+import { baselineSchema, curriculumSchema, initialProposalSchema } from "./schema.ts";
 import type { Baseline, Curriculum, Goal, Plan, Source, State } from "./schema.ts";
 import { discoverSources, importSource, safeText, sourceRequest } from "./sources.ts";
 import type { ImportedSource } from "./sources.ts";
 import { message } from "./store.ts";
 import { Cancelled, confirm, edit, need, present, shortLabel, show } from "./ui.ts";
 
-export async function intakeGoal(ctx: ExtensionCommandContext, previous?: Goal): Promise<Goal> {
+async function intakeGoal(ctx: ExtensionCommandContext): Promise<Goal> {
   const kind = need(await ctx.ui.select("Goal type", ["role", "capability", "project"])) as Goal["kind"];
-  const title = safeText(need(await ctx.ui.input("Target outcome", previous?.title))).trim();
-  const background = safeText(need(await ctx.ui.editor("Relevant background, constraints and self-assessment (optional)", previous?.background ?? ""))).trim();
-  const hours = Number(need(await ctx.ui.input("Study hours per week", String(previous?.hours ?? 10))));
+  const background = safeText(need(await ctx.ui.editor("Learning goal, background, constraints or self-assessment (optional)", ""))).trim();
+  const hours = Number(need(await ctx.ui.input("Study hours per week", "10")));
   const unit = need(await ctx.ui.select("Duration unit", ["months", "weeks"])) as Goal["unit"];
-  const duration = Number(need(await ctx.ui.input(`Number of ${unit}`, String(previous?.unit === unit ? previous.duration : unit === "months" ? 6 : 24))));
-  const defaultDate = previous?.start ?? new Date().toISOString().slice(0, 10);
-  const start = need(await ctx.ui.input("Study start date (YYYY-MM-DD)", defaultDate)).trim() || defaultDate;
-  const preferences = safeText(need(await ctx.ui.input("Learning preferences and balance of practice/theory (optional)", previous?.preferences))).trim();
+  const duration = Number(need(await ctx.ui.input(`Number of ${unit}`, unit === "months" ? "6" : "24")));
+  const defaultDate = localDate();
+  const start = need(await ctx.ui.editor("Study start date (YYYY-MM-DD)", defaultDate)).trim() || defaultDate;
+  const preferences = safeText(need(await ctx.ui.input("Learning preferences and balance of practice/theory (optional)"))).trim();
+  const title = { role: "Role preparation", capability: "Capability development", project: "Project learning" }[kind];
   const result: Goal = { kind, title, background, hours, unit, duration, start, preferences };
   calendar(result);
   return result;
@@ -79,16 +79,20 @@ export async function reviewInitial(pi: ExtensionAPI, ctx: ExtensionCommandConte
   if (provider !== modelName(ctx)) throw new Error("The selected model changed. Review provider access again.");
   show(pi, ctx, "Reviewing requirements and background…");
   const sources = documents.map((item) => item.record);
-  let baseline = await propose(pi, ctx,
-    "Draft requirements, claims, and the relevant skill graph. Requirements come from the declared goal or reviewed goal excerpt. Claims come from user-reported background or candidate excerpts. " +
+  const { title: defaultTitle, ...brief } = goal;
+  const proposal = await propose(pi, ctx,
+    "Draft requirements, claims, and the relevant skill graph under baseline. Use the learning brief and reviewed goal excerpt to infer the requirements and a short display title. " +
+    "If there is no specific learning intent, omit the title and draft introductory diagnostic requirements for the selected goal type. Claims come from user-reported background or candidate excerpts. " +
     "A claim never establishes independent proficiency. Use null for unknown. Populate origin only from an exact source ID and labelled span. " +
     "Use reviewed goal text or learner intent as the basis of each requirement. Use distinct lowercase hyphen-delimited IDs and define directional hard prerequisites. Include the relevant catalogue entries only. " +
     "Omit names, contact details, private paths and any unsupported claims. Return an empty adjustments list for the learner.",
-    { goal, concepts: initialConcepts, documents: documents.map((item) => ({ id: item.record.id, kind: item.record.kind, excerpt: item.excerpt })) },
-    baselineSchema, signal, (value) => {
-      validateBaseline(value, sources);
-      if (!value.requirements.length || value.adjustments.length) throw new Error("Include requirements and leave gap adjustments for the learner.");
+    { goal: brief, concepts: initialConcepts, documents: documents.map((item) => ({ id: item.record.id, kind: item.record.kind, excerpt: item.excerpt })) },
+    initialProposalSchema, signal, ({ baseline }) => {
+      validateBaseline(baseline, sources);
+      if (!baseline.requirements.length || baseline.adjustments.length) throw new Error("Include requirements and leave gap adjustments for the learner.");
     });
+  goal.title = proposal.title ? shortLabel(proposal.title, 160) || defaultTitle : defaultTitle;
+  let baseline = proposal.baseline;
   for (;;) {
     const option = need(await ctx.ui.select("Review requirements, profile and gaps", ["Continue to schedule", "Inspect profile and gaps", "Edit profile, requirements and gap adjustments"]));
     if (option === "Continue to schedule") break;
@@ -106,7 +110,7 @@ export async function reviewInitial(pi: ExtensionAPI, ctx: ExtensionCommandConte
     const option = need(await ctx.ui.select(`Review plan · ${draft.schedule.length} scheduled · ${draft.omissions.length} omissions`,
       ["Approve plan", "Edit activities and rubrics", "Adjust profile or gaps and regenerate"]));
     if (option === "Approve plan") {
-      await confirm(ctx, "Create Journey workspace?", `Activate the reviewed plan at ${root}. ${draft.weeks.length} weeks, ${draft.capacity} min, ${draft.omissions.length} omissions.`);
+      await confirm(ctx, "Create Journey workspace?", `${goal.title}\nActivate the reviewed plan at ${root}. ${draft.weeks.length} weeks, ${draft.capacity} min, ${draft.omissions.length} omissions.`);
       signal.throwIfAborted();
       return initialState(goal, baseline, sources, draft);
     }

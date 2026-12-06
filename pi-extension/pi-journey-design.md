@@ -30,8 +30,8 @@ MVP: one active journey per folder, individual learner, text/Markdown inputs and
 1. Install globally using a local Pi package during development, or an npm/Git package after publication. The extension must be discoverable even in an empty folder.
 2. Launch Pi in the chosen directory and enter `/journey`.
 3. If no journey exists, run a cancellable wizard. Detect plausible CV and job-description files by extension/name; display candidates and ask which serves which role. Do not silently choose ambiguously named files or recursively scan unrelated directories. Never move, overwrite or delete inputs.
-4. Allow an empty folder, only one document, or manual context. Ask goal type, target goal, relevant background and constraints. Show the selected files, extracted text summary, destination and active model/provider before sending source contents for analysis.
-5. Ask hours/week and duration in months (or optional weeks), start date, skill self-assessment if needed, and preferred hands-on/theory balance.
+4. Allow an empty folder, only one document, or manual context. Ask the goal type and offer an optional brief for learning intent, background and constraints. Infer a short title from the brief and reviewed goal source. Show the selected files, extracted text summary, destination and active model/provider before sending source contents for analysis.
+5. Ask hours/week, duration in months or weeks, and preferred hands-on/theory balance. Prepopulate the editable start date with today's local calendar date.
 6. Compute calendar capacity in integer minutes. For a six-month plan, show the actual start/end dates and week count rather than silently treating all months as four weeks. Support an explicit 24-week goal when requested.
 7. Extract profile claims and goal requirements, construct a relevant graph, calculate gaps, propose observable objectives, allocate activities, and validate schedule.
 8. Display draft with unassessed skills, priority, effort, prerequisites, exclusions and capacity shortfalls. Let user edit requirements, profile and gaps, then approve.
@@ -196,7 +196,7 @@ Contract boundaries:
 - Model adapter: request proposals using Pi's active model, schema validation, limited correction retries; fake adapter in tests.
 - Renderer: Markdown projections and compact status.
 
-For a first implementation, use Pi's standard agent turn plus a schema-bound proposal submission tool, with an operation ID and expected state revision. Start an operation from a slash command and ask Pi to return a typed proposal. Validate the tool parameters, stage only, and display a local review. Accept via an explicit user command/dialog; then commit via application service. Do not let the model invoke a commit directly. Use a scoped set of tools or explicit prompt constraints for planning; an ordinary Pi coding session continues to have its usual capabilities. An extension is not a sandbox: keep any managed path protections and approval checks explicit and do not claim that a model/tool cannot modify arbitrary files through shell access.
+Start explicit drafting from a slash command using Pi's selected model. Send the task, reviewed input and output schema as a text prompt. Validate the JSON and domain constraints locally, then display the draft for learner approval. Keep the reviewed prompt and raw draft out of stored chat history. Drafting offers zero tools. Apply changes through the workspace's revision-checked storage after approval.
 
 ### Pi integration points
 
@@ -209,8 +209,9 @@ For a first implementation, use Pi's standard agent turn plus a schema-bound pro
 | `ctx.ui.setStatus("journey", text)` | Non-invasive footer |
 | `ctx.ui.setWidget(...)` | Optional next-activity panel |
 | `pi.on("before_agent_start", ...)` | Attach compact, scoped per-turn tutor context |
-| `pi.registerTool(...)` | Read context, stage structured proposals, submit assessment |
-| `pi.sendUserMessage(...)` | Trigger planner or tutor run from command when idle |
+| `pi.registerTool(...)` | Read context and stage requests from ordinary tutor chat |
+| `pi.sendMessage(..., { triggerTurn: true })` | Start a standard Pi turn for an explicit draft |
+| `context_with_system` and `message_end` | Supply the reviewed text prompt and collect the JSON response for local review |
 
 Use the imports/types from the installed target Pi version. Current official docs show `@earendil-works/pi-coding-agent`; older installations may use different package namespace and versions. Pin and test against the actual target release before implementation. Use a multi-file Pi package with package manifest exposing `src/index.ts`. Validate with `pi -e ./src/index.ts` for development and `pi install ./pi-journey` from its parent for local installation. Do not claim package has been published.
 

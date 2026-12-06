@@ -1,7 +1,7 @@
 import { lstatSync } from "node:fs";
 import type { ExtensionAPI, ExtensionCommandContext, ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { activePlan, calendar, progress, replan, skillEvidence, validateBaseline } from "./domain.ts";
-import { modelName } from "./model.ts";
+import { activePlan, calendar, localDate, progress, replan, skillEvidence, validateBaseline } from "./domain.ts";
+import { modelName, protectProposalCache } from "./model.ts";
 import { JourneyContext } from "./pi-context.ts";
 import type { ChatProposal, Mode } from "./pi-context.ts";
 import { projectReports, projectionRevision, renderBaseline, renderPath, renderProgress } from "./report.ts";
@@ -21,6 +21,7 @@ export default function journey(pi: ExtensionAPI): void {
   const context = new JourneyContext();
   let active: AbortController | undefined;
   let widget = false;
+  protectProposalCache(pi);
   context.attach(pi);
 
   const abort = () => { active?.abort(new Cancelled()); context.clear(); };
@@ -41,7 +42,7 @@ export default function journey(pi: ExtensionAPI): void {
     const current = workspace.state;
     const plan = activePlan(current);
     const totals = progress(current);
-    const today = new Date().toISOString().slice(0, 10);
+    const today = localDate();
     const week = plan.weeks.find((week) => week.end > today)?.number ?? plan.weeks.length;
     const next = totals.next?.title ? shortLabel(totals.next.title, 48) : "No ready activity";
     ctx.ui.setStatus("journey", `Journey ${shortLabel(current.goal.title, 42)} | W${week}/${plan.weeks.length} | ${totals.done}/${totals.count} complete | Next ${next}`);

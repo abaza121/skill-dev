@@ -27,6 +27,8 @@ For an example brief and a complete walkthrough, see [Synthetic project journey]
 
 Use native Pi dialogs for editing and review. The editor also displays complete previews. Close a preview to return to the surrounding menu. Changes typed into a preview are discarded. Use the explicit edit actions to propose changes.
 
+During setup, the study start date defaults to today in your local time zone. Edit the date if you want to start on a different day. Journey infers a short title from your optional learning brief and any reviewed goal source.
+
 The closest journey above Pi's working directory owns the session. Start with `project` mode for ordinary coding. Tutor mode offers a small, scoped context tool and staged updates. A fresh Pi session defaults to project mode and reloads the saved progress. Tutors adapt the current objective and can offer diagnostics, hints, and rubric feedback. Open `/journey review` when chat stages a change. Startup and the local views use zero model requests. Pi may have its own update and catalog activity. Use `--offline` to suppress that startup traffic.
 
 ## Files and model visibility
@@ -35,7 +37,7 @@ The closest journey above Pi's working directory owns the session. Start with `p
 
 Select text, Markdown, or a selectable-text PDF locally. Review excerpts before submitting them to Pi's selected provider. The PDF reader supports files up to 12 MiB and 40 pages. For scanned, encrypted, oversized, or unreadable files, paste an accessible extraction. `research` checks an explicitly chosen URL from the supported public documentation hosts. It records accessibility. Provider-suggested resources remain unverified until checked.
 
-Explicit planning, lesson generation, and assessment use one isolated, schema-bound request through Pi's model registry, with one repair attempt for invalid proposals. These calls use Pi's existing model, authentication, and usage tracking. The request includes the specific approved inputs. It does not reuse the chat transcript or expose Pi's shell or coding tools. The Pi provider receives the data for the request. Usual provider retention and billing apply. Ordinary tutor chat uses Pi's normal conversation history. Switching to `off` stops new Journey prompt enrichment. Existing conversation history remains available to Pi.
+Explicit planning, lesson generation, and assessment send a text prompt through Pi using your selected model. Journey validates the JSON response locally and requests one repair if the draft is invalid. Pi sends only the reviewed inputs and drafting instructions for these turns, with tools disabled for drafting. The session history records a brief status message in place of the prompt and draft. Provider retention and billing follow your Pi model configuration. Ordinary tutor chat uses Pi's conversation history. Switching to `off` stops new Journey prompt enrichment.
 
 Use assessment's explicit verification option to run a command you choose and review locally. Journey records its actual exit status and bounded output. Self-report, assistant-provided solutions, assessed evidence, and completed activities are tracked independently.
 
@@ -43,4 +45,4 @@ Use assessment's explicit verification option to run a command you choose and re
 
 `/journey doctor` reports invalid data, unsupported schema versions, and stale Markdown views. `doctor --recover` offers a validated backup or interrupted initial draft. `doctor --discard` discards a validated, interrupted initial draft. `doctor --unlock` can release a lock after its owner is verified to have exited. Keep a copy of the workspace before manual repair or moving to a different schema version. This release creates schema 1.
 
-Run `npm run check`, `npm test`, and `npm pack --dry-run` in `pi-extension/`. `npm run test:pi` exercises the actual Pi SDK through a synthetic provider. Package tests and examples use synthetic inputs. An authenticated provider smoke requires a tool-capable model configured in Pi. Use a scratch folder and the example brief for that check.
+Run `npm run check`, `npm test`, and `npm pack --dry-run` in `pi-extension/`. `npm run test:pi` exercises the actual Pi SDK through a synthetic provider. Package tests and examples use synthetic inputs. For a live model check, select a configured model in Pi and use a scratch folder with the example brief.

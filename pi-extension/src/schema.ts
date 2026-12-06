@@ -47,6 +47,7 @@ export const baselineSchema = object({
   skills: list(skillSchema), edges: list(edgeSchema, 250), claims: list(claimSchema), requirements: list(requirementSchema),
   adjustments: list(adjustmentSchema),
 });
+export const initialProposalSchema = object({ title: Type.Optional(goalSchema.properties.title), baseline: baselineSchema });
 
 const objectiveSchema = object({
   id, skillId: id, requirements: ids, action: text(), depth: Type.Integer({ minimum: 1, maximum: 5 }), criteria: text(),
