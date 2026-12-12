@@ -47,8 +47,6 @@ export const baselineSchema = object({
   skills: list(skillSchema), edges: list(edgeSchema, 250), claims: list(claimSchema), requirements: list(requirementSchema),
   adjustments: list(adjustmentSchema),
 });
-export const initialProposalSchema = object({ title: Type.Optional(goalSchema.properties.title), baseline: baselineSchema });
-
 const objectiveSchema = object({
   id, skillId: id, requirements: ids, action: text(), depth: Type.Integer({ minimum: 1, maximum: 5 }), criteria: text(),
 });
@@ -59,6 +57,10 @@ const activitySchema = object({
   resources: list(object({ title: text(160), url: Type.Optional(text(500)) }), 10),
 });
 export const curriculumSchema = object({ objectives: list(objectiveSchema), activities: list(activitySchema, 160) });
+export const obsidianMappingSchema = object({
+  kind: Type.Optional(goalSchema.properties.kind), baseline: baselineSchema, objectives: list(objectiveSchema),
+  weeks: list(object({ week: revision, objectives: ids, prerequisites: list(revision, 160) }), 160),
+});
 const weekSchema = object({ number: revision, start: text(10), end: text(10), minutes: Type.Integer({ minimum: 0 }) });
 const planSchema = object({
   version: revision, goal: goalSchema, baseline: baselineSchema,
@@ -92,6 +94,7 @@ const attemptSchema = object({
 export const stateSchema = object({
   schema: Type.Literal(1), id, revision, createdAt: timestamp, updatedAt: timestamp, sources: list(sourceSchema, 40),
   goal: goalSchema, baseline: baselineSchema, plans: list(planSchema, 500),
+  obsidian: Type.Optional(object({ markdown: text(200_000), tutorPrompt: text(200_000) })),
   current: Type.Union([id, Type.Null()]),
   progress: list(object({ activityId: id, version: revision, status: Type.Enum(["in_progress", "submitted", "completed", "skipped", "archived"]), quality: Type.Optional(text(160)) }), 4000),
   attempts: list(attemptSchema, 4000),

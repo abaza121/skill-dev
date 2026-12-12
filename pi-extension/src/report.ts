@@ -1,6 +1,6 @@
 import { activePlan, gaps, progress, skillEvidence } from "./domain.ts";
-import type { Attempt, Baseline, Plan, State } from "./schema.ts";
-import { publicResource, safeText } from "./sources.ts";
+import type { Activity, Attempt, Baseline, Lesson, Plan, State } from "./schema.ts";
+import { publicWebUrl, safeText } from "./sources.ts";
 import { exists, hash, message, readBounded, Store, writeAtomic } from "./store.ts";
 
 const progressFile = ".journey/projections.json";
@@ -23,8 +23,9 @@ export function renderProgress(state: State): string {
     `Current ${state.current ?? "none"}. Next ${totals.next?.title ? line(totals.next.title) : "no ready activity"}.`;
 }
 
-export function renderPath(plan: Plan): string {
+export function renderPath(plan: Plan, checks: State["resources"] = []): string {
   const objectives = new Map(plan.objectives.map((item) => [item.id, item]));
+  const checkedUrls = new Set(checks.filter((item) => item.accessible).map((item) => item.url));
   const calendar = plan.weeks.map((week) => {
     const entries = plan.schedule.filter((item) => item.week === week.number).map(({ activityId }) => plan.activities.find((item) => item.id === activityId)!);
     const tasks = entries.map((item) => {
@@ -32,7 +33,11 @@ export function renderPath(plan: Plan): string {
       const targets = item.objectives.map((id) => objectives.get(id)).filter((target) => target !== undefined);
       const outcomes = targets.map((target) => `  - Outcome · ${escape(target.action)} (level ${target.depth}) · ${escape(target.criteria)}`);
       const criteria = item.rubric.map((criterion) => `  - Check · ${escape(criterion.description)}`);
-      const resources = item.resources.map((resource) => `  - Suggested resource · ${escape(resource.title)} (unverified)`);
+      const resources = item.resources.map((resource) => {
+        const url = resource.url && checkedUrls.has(resource.url) ? publicWebUrl(resource.url) : undefined;
+        return url ? `  - Checked resource · ${escape(resource.title)} · <${url.href}>` :
+          `  - Suggested resource · ${escape(resource.title)} (unverified)`;
+      });
       return [`- ${escape(item.title)} (${item.minutes} min) → ${escape(item.output)}${after}`, ...outcomes, ...criteria, ...resources].join("\n");
     });
     return `### Week ${week.number} · ${week.start} to ${week.end} (end exclusive)\n\n${week.minutes} min available.\n\n${tasks.join("\n") || "No activities scheduled."}`;
@@ -59,29 +64,35 @@ export function renderAssessment(attempt: Attempt): string {
     `\n\n${escape(attempt.assessment.feedback)}`;
 }
 
+export function renderLesson(activity: Activity, lesson: Lesson): string {
+  return [title(activity.title).trimEnd(), `**Estimated time** · ${activity.minutes} min`,
+    `## Outcome\n\n${safeText(lesson.outcome).trim()}`, `## Lesson\n\n${safeText(lesson.explanation).trim()}`,
+    `## Worked example\n\n${safeText(lesson.example).trim()}`, `## Practice\n\n${safeText(lesson.exercise).trim()}`,
+    `## Check your work\n\n${lesson.checklist.map((item) => `- [ ] ${escape(item)}`).join("\n")}`,
+  ].join("\n\n");
+}
+
 function reports(state: State): Map<string, string> {
   const version = activePlan(state);
   const assessed = skillEvidence(state, state.baseline, version);
   const content = new Map([
-    ["learning/README.md", title(state.goal.title) + "[Curriculum](curriculum.md) · [Skills](skills.md) · [Gaps](gaps.md) · [Progress](progress.md)\n\n" + escape(renderProgress(state))],
+    ["learning/README.md", title(state.goal.title) + (state.obsidian ? "[Obsidian note](obsidian.md) · " : "") +
+      "[Curriculum](curriculum.md) · [Skills](skills.md) · [Gaps](gaps.md) · [Progress](progress.md)\n\n" + escape(renderProgress(state))],
     ["learning/profile.md", title("Learner profile") + renderBaseline(state.baseline, assessed, "profile")],
     ["learning/skills.md", title("Skill graph") + renderBaseline(state.baseline, assessed, "graph")],
     ["learning/gaps.md", title("Learning gaps") + renderBaseline(state.baseline, assessed, "gaps")],
-    ["learning/curriculum.md", title("Curriculum") + renderPath(version)],
+    ["learning/curriculum.md", title("Curriculum") + renderPath(version, state.resources)],
     ["learning/progress.md", title("Progress") + renderProgress(state).split("\n").map(escape).join("\n\n")],
   ]);
+  if (state.obsidian) content.set("learning/obsidian.md", state.obsidian.markdown);
   for (const item of state.lessons) {
     const activity = state.plans.find((plan) => plan.version === item.version)?.activities.find((activity) => activity.id === item.activityId);
     if (!activity) continue;
-    const lesson = item.lesson;
-    const section = (value: string) => safeText(value).split("\n").map(escape).join("\n");
-    content.set(`learning/lessons/v${item.version}-${item.activityId}.md`, title(activity.title) + `${escape(lesson.outcome)}\n\n` +
-      `${section(lesson.explanation)}\n\n## Example\n\n${section(lesson.example)}\n\n## Exercise\n\n${section(lesson.exercise)}\n\n` +
-      lesson.checklist.map((criterion) => `- [ ] ${escape(criterion)}`).join("\n"));
+    content.set(`learning/lessons/v${item.version}-${item.activityId}.md`, renderLesson(activity, item.lesson));
   }
   for (const attempt of state.attempts) content.set(`learning/assessments/${attempt.id}.md`, title("Assessment") + renderAssessment(attempt));
   if (state.resources.length) content.set("learning/resources/README.md", title("Resource checks") + bullets(state.resources.map((item) => {
-    const target = publicResource(item.url);
+    const target = publicWebUrl(item.url);
     return `${escape(item.topic)} · ${item.accessible ? "reachable" : "could not verify"} · ${item.at.slice(0, 10)} · <${target.href}>`;
   })));
   return content;

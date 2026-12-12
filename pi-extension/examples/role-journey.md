@@ -1,16 +1,16 @@
 # Synthetic project journey
 
-Start Pi in an empty scratch folder that the extension can access. Enter `/journey` and choose `project`. Paste this brief into the optional learning context editor.
+Start Pi in an empty scratch folder that the extension can access. Enter `/journey` and paste this brief when asked for a learning goal.
 
 > Build a small Python HTTP service that validates and lists tasks. Demonstrate data validation, predictable error responses, and automated tests. I have used C# interfaces professionally and have limited Python experience.
 
-Choose **4 hours per week** for **3 weeks**. Accept today's date or enter your preferred start date. Enter **hands-on practice with short worked examples** as your preference. Skip document inputs or create a synthetic CV and goal description from the example brief and select them explicitly.
+Enter **3 weeks** and **6 hours per week**. Journey starts from today's date, researches the target, generates `learning/obsidian.md`, saves its weeks as a Journey plan, and opens the first lesson.
 
-1. Review the profile and requirements. The C# experience is a claim. Treat Python proficiency as unknown until assessed.
-2. Review the week buckets, prerequisites, and deliverables. Approve the plan when its scope fits the available time.
-3. Run `/journey next`. Open the lesson and ask Pi for a small example. Write your own tests for a boundary case.
+1. Run `/journey profile` to see how the plan uses the stated C# experience. Python proficiency stays unknown until assessed.
+2. Run `/journey path` to see the week-by-week schedule, prerequisites, and deliverables.
+3. Read the first lesson and worked example in chat, then write your own tests for a boundary case. Run `/journey` to reopen the current lesson.
 4. Use `/journey log 45m` and `/journey assess`. Submit your reasoning or choose the exercise artifact. Review the criterion-level feedback before accepting evidence.
 5. Close Pi. Open it again in the same folder, then run `/journey progress` and `/journey next`.
 6. Use `/journey replan` to change the schedule to 2 hours per week. Review the impact preview and check that accepted evidence and the original plan version remain available.
 
-The example is synthetic. The displayed objectives, resources and lesson details depend on the chosen model and the reviewed plan.
+The example is synthetic. The displayed objectives, resources, and lesson details depend on the chosen model and the saved plan.

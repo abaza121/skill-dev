@@ -3,12 +3,12 @@ import type { ExtensionAPI, ExtensionCommandContext } from "@earendil-works/pi-c
 import { activePlan, progress, validateAssessment } from "./domain.ts";
 import { modelName, propose } from "./model.ts";
 import { scopedContext } from "./pi-context.ts";
-import { renderAssessment } from "./report.ts";
+import { renderAssessment, renderLesson } from "./report.ts";
 import { assessmentSchema, lessonSchema } from "./schema.ts";
 import type { Activity, Attempt, Lesson, State, Verification } from "./schema.ts";
 import { safeText, submissionLimit, truncateUtf8, userPath } from "./sources.ts";
 import { hash, readBounded, Store } from "./store.ts";
-import { confirm, need, present } from "./ui.ts";
+import { confirm, need, present, presentLesson } from "./ui.ts";
 
 const timestamp = () => new Date().toISOString();
 export const currentActivity = (state: State): Activity => {
@@ -24,29 +24,37 @@ function setStatus(draft: State, activityId: string, status: State["progress"][n
   else draft.progress[index] = item;
 }
 
+export function savedCurrentLesson(state: State): string | undefined {
+  if (!state.current) return;
+  const plan = activePlan(state);
+  const activity = plan.activities.find((item) => item.id === state.current);
+  const saved = state.lessons.find((item) => item.version === plan.version && item.activityId === state.current);
+  if (activity && saved) return renderLesson(activity, saved.lesson);
+}
+
 export async function startLesson(pi: ExtensionAPI, ctx: ExtensionCommandContext, store: Store, state: State, signal: AbortSignal): Promise<State> {
   const active = activePlan(state);
   const chosen = state.current ? currentActivity(state) : progress(state).next;
   if (!chosen) throw new Error("No activity is ready. Check prerequisites and the current plan.");
   const found = state.lessons.find((item) => item.activityId === chosen.id && item.version === active.version);
-  let lesson: Lesson;
-  if (found) lesson = found.lesson;
-  else {
-    const provider = modelName(ctx);
-    await confirm(ctx, "Generate a focused lesson?", `${chosen.title}\nSend the selected activity, objective and preferences to ${provider}.`);
-    if (provider !== modelName(ctx)) throw new Error("The active model changed. Review it before continuing.");
-    lesson = await propose(pi, ctx,
-      "Prepare one focused lesson for the selected activity and criteria. Teach one actionable idea, use a small example, and give a challenge and observable checks. " +
-      "Use the existing skill evidence to calibrate the lesson. Keep the examples distinct from a complete solution to the challenge. Never claim tests ran.",
-      { selection: scopedContext(state, chosen.id), estimatedMinutes: chosen.minutes }, lessonSchema, signal);
-  }
+  const lesson: Lesson = found?.lesson ?? await propose(pi, ctx,
+    "Prepare one focused lesson for the selected activity and criteria. State what the learner will be able to do and why it matters to their goal. " +
+    "Write a self-contained teaching body in explanation before assigning any practice. Use a few short paragraphs or annotated steps to explain one idea, how to apply it, and one relevant pitfall or trade-off. " +
+    "Give a small worked example with a concrete result and explain how it works. Use Markdown in the teaching body and example, with fenced code where appropriate. " +
+    "Then set a separate practical challenge, its expected output, and observable checks tied to the rubric. Scale the lesson to the available minutes and calibrate it to the supplied skill evidence. " +
+    "Keep the worked example separate from the solution to the challenge. Never claim checks were executed.",
+    { selection: scopedContext(state, chosen.id), estimatedMinutes: chosen.minutes }, lessonSchema, signal, (draft) => {
+      if (!draft.explanation.trim() || draft.explanation.trim() === draft.exercise.trim() || !draft.example.trim() || !draft.checklist.length) {
+        throw new Error("Provide a teaching body, a worked example, and checks for the separate exercise.");
+      }
+    }, state.obsidian?.tutorPrompt);
   signal.throwIfAborted();
   const updated = state.current === chosen.id && found ? state : store.commit(state.revision, "Started or resumed a lesson", (draft) => {
     draft.current = chosen.id;
     setStatus(draft, chosen.id, "in_progress");
     if (!found) draft.lessons.push({ activityId: chosen.id, version: active.version, lesson });
   });
-  await present(pi, ctx, "Selected Journey lesson", `${chosen.title} · ${chosen.minutes} min\n\n${lesson.outcome}\n\n${lesson.explanation}\n\nExample\n${lesson.example}\n\nPractice\n${lesson.exercise}\n\n${lesson.checklist.map((item) => `- ${item}`).join("\n")}`);
+  await presentLesson(pi, ctx, renderLesson(chosen, lesson));
   return updated;
 }
 

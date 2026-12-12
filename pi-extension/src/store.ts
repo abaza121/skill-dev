@@ -185,7 +185,7 @@ export class Store {
 
   private publishInitial(draft: State): State {
     if (!exists(this.root, stateFile)) writeAtomic(this.root, stateFile, snapshotText(draft), null);
-    if (JSON.stringify(readSnapshot(this.root, stateFile)) !== JSON.stringify(draft)) throw new Error("Interrupted initialization differs from the approved draft.");
+    if (JSON.stringify(readSnapshot(this.root, stateFile)) !== JSON.stringify(draft)) throw new Error("Interrupted initialization differs from the saved draft.");
     writeAtomic(this.root, manifestFile, json({ schema: 1, id: draft.id, createdAt: draft.createdAt }), null);
     const result = this.read();
     try { fs.unlinkSync(managedPath(this.root, pendingFile)); } catch { /* The active workspace is already valid. */ }

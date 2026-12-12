@@ -1,4 +1,5 @@
 import { readdirSync } from "node:fs";
+import { isIP } from "node:net";
 import { basename, extname } from "node:path";
 import { Worker } from "node:worker_threads";
 import { hash, readBounded } from "./store.ts";
@@ -94,7 +95,18 @@ export function sourceRequest(document: ImportedSource, approved: string): Impor
     record: { ...document.record, spans: document.record.spans.filter((span) => retained.has(span)) } };
 }
 
-export const officialHosts = ["docs.python.org", "developer.mozilla.org", "learn.microsoft.com", "nodejs.org", "git-scm.com", "docs.pi.dev", "www.typescriptlang.org"];
+export const officialHosts = ["docs.python.org", "www.python.org", "developer.mozilla.org", "learn.microsoft.com", "nodejs.org", "git-scm.com", "docs.pi.dev",
+  "www.typescriptlang.org", "react.dev", "docs.unity.com", "docs.docker.com", "kubernetes.io", "www.postgresql.org", "docs.github.com", "docs.aws.amazon.com",
+  "www.oreilly.com", "www.manning.com", "www.packtpub.com", "nostarch.com", "www.pearson.com", "www.wiley.com", "openlibrary.org"];
+
+export function publicWebUrl(input: string): URL {
+  const url = new URL(input);
+  if (url.href.length > 500 || url.protocol !== "https:" || url.username || url.password || url.port || url.search || url.hash ||
+    !url.hostname.includes(".") || url.hostname.endsWith(".") || isIP(url.hostname) || /\.(?:local|localhost|internal|onion|test|invalid|example|arpa)$/iu.test(url.hostname)) {
+    throw new Error("Use a public HTTPS page URL without credentials or query parameters.");
+  }
+  return url;
+}
 
 export function publicResource(input: string): URL {
   const url = new URL(input);

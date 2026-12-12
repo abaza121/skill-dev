@@ -1,52 +1,52 @@
 import { lstatSync } from "node:fs";
 import type { ExtensionAPI, ExtensionCommandContext, ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { activePlan, calendar, localDate, progress, replan, skillEvidence, validateBaseline } from "./domain.ts";
-import { modelName, protectProposalCache } from "./model.ts";
+import { activePlan, calendar, progress, replan, skillEvidence, validateBaseline } from "./domain.ts";
+import { modelName, protectProposalCache, registerDraftWebFetch } from "./model.ts";
 import { JourneyContext } from "./pi-context.ts";
 import type { ChatProposal, Mode } from "./pi-context.ts";
 import { projectReports, projectionRevision, renderBaseline, renderPath, renderProgress } from "./report.ts";
 import { baselineSchema, curriculumSchema, goalSchema } from "./schema.ts";
 import type { Baseline, Goal, Plan, State } from "./schema.ts";
-import { generateCurriculum, reviewInitial } from "./setup.ts";
+import { buildInitial, generateCurriculum } from "./setup.ts";
 import { officialHosts, publicResource, userPath } from "./sources.ts";
-import { assess, logTime, reviewCompletion, startLesson } from "./study.ts";
+import { assess, logTime, reviewCompletion, savedCurrentLesson, startLesson } from "./study.ts";
 import { findWorkspace, managedPath, message, Store, writeAtomic } from "./store.ts";
 import type { Workspace } from "./store.ts";
-import { Cancelled, confirm, edit, interactive, need, present, shortLabel, show } from "./ui.ts";
+import { Cancelled, confirm, edit, interactive, need, present, presentLesson, registerLessonRenderer, shortLabel, show, showProgress } from "./ui.ts";
+import type { SetupStage } from "./ui.ts";
 
 const commands = ["profile", "gaps", "graph", "path", "progress", "next", "assess", "log", "done", "replan", "mode", "export", "doctor", "review", "link", "research", "widget", "cancel"];
-const help = `Journey commands · ${commands.join(", ")}\nUse /journey init --nested to initialize a child workspace.`;
+const help = `Journey commands · menu, ${commands.join(", ")}\nUse /journey init --nested to initialize a child workspace.`;
 
 export default function journey(pi: ExtensionAPI): void {
   const context = new JourneyContext();
   let active: AbortController | undefined;
-  let widget = false;
+  let widget = true;
+  let shuttingDown = false;
+  registerLessonRenderer(pi);
+  registerDraftWebFetch(pi);
   protectProposalCache(pi);
   context.attach(pi);
 
   const abort = () => { active?.abort(new Cancelled()); context.clear(); };
-  pi.on("session_shutdown", abort);
+  pi.on("session_shutdown", (_event, ctx) => { shuttingDown = true; abort(); showProgress(ctx); });
   pi.on("model_select", abort);
-  pi.on("session_start", (_event, ctx) => {
+  pi.on("session_start", async (event, ctx) => {
+    shuttingDown = false;
     context.reset();
-    status(ctx, findWorkspace(ctx.cwd));
+    const workspace = findWorkspace(ctx.cwd);
+    status(ctx, workspace);
+    if (ctx.mode === "tui" && ctx.hasUI && workspace.status === "ready") {
+      const lesson = savedCurrentLesson(workspace.state);
+      if (lesson) {
+        context.setMode(workspace.state.id, "tutor");
+        if (event.reason !== "reload") await presentLesson(pi, ctx, lesson);
+      }
+    }
   });
 
   function status(ctx: ExtensionContext, workspace: Workspace) {
-    if (ctx.mode !== "tui" || !ctx.hasUI) return;
-    if (workspace.status !== "ready") {
-      ctx.ui.setStatus("journey", undefined);
-      ctx.ui.setWidget("journey", undefined);
-      return;
-    }
-    const current = workspace.state;
-    const plan = activePlan(current);
-    const totals = progress(current);
-    const today = localDate();
-    const week = plan.weeks.find((week) => week.end > today)?.number ?? plan.weeks.length;
-    const next = totals.next?.title ? shortLabel(totals.next.title, 48) : "No ready activity";
-    ctx.ui.setStatus("journey", `Journey ${shortLabel(current.goal.title, 42)} | W${week}/${plan.weeks.length} | ${totals.done}/${totals.count} complete | Next ${next}`);
-    ctx.ui.setWidget("journey", widget ? [`Next · ${next}`] : undefined);
+    showProgress(ctx, widget && ctx.mode === "tui" && ctx.hasUI && workspace.status === "ready" ? progress(workspace.state) : undefined);
   }
 
   async function run<T>(work: (signal: AbortSignal) => Promise<T>): Promise<T> {
@@ -61,6 +61,13 @@ export default function journey(pi: ExtensionAPI): void {
       if (collisions.size || issues.length) ctx.ui.notify("Journey saved. Some reports need attention through /journey export.", "warning");
     } catch { ctx.ui.notify("Journey saved. Use /journey export to rebuild the Markdown views.", "warning"); }
     status(ctx, { status: "ready", root: store.root, state: updated });
+  }
+
+  async function openLesson(ctx: ExtensionCommandContext, store: Store, current: State, signal: AbortSignal) {
+    const updated = await startLesson(pi, ctx, store, current, signal);
+    context.setMode(updated.id, "tutor");
+    if (updated !== current) refresh(ctx, store, updated);
+    else status(ctx, { status: "ready", root: store.root, state: updated });
   }
 
   async function doctor(ctx: ExtensionCommandContext, workspace: Workspace, args: string) {
@@ -119,7 +126,7 @@ export default function journey(pi: ExtensionAPI): void {
     }
     const next = replan(state, goal, baseline, curriculum);
     const version = activePlan(next);
-    await present(pi, ctx, "Versioned replan preview", describeDiff(current, version) + "\n\n" + renderPath(version));
+    await present(pi, ctx, "Versioned replan preview", describeDiff(current, version) + "\n\n" + renderPath(version, state.resources));
     await confirm(ctx, `Activate plan v${version.version}?`, `${version.capacity} min capacity · ${version.schedule.length} scheduled · ${version.carried.length} carried forward · ${version.omissions.length} omissions. Prior attempts and plans will remain available locally.`);
     signal.throwIfAborted();
     refresh(ctx, store, store.commit(state.revision, "Approved revised curriculum", (draft) => Object.assign(draft, next)));
@@ -191,24 +198,46 @@ export default function journey(pi: ExtensionAPI): void {
       const store = new Store(ctx.cwd);
       await ctx.waitForIdle();
       await run(async (signal) => {
-        const draft = await reviewInitial(pi, ctx, store.root, signal);
-        signal.throwIfAborted();
-        refresh(ctx, store, store.initialize(draft));
-        show(pi, ctx, "Journey initialized. Use /journey next when you're ready to start.");
+        const phase = (stage: SetupStage) => {
+          if (ctx.mode === "tui" && widget) showProgress(ctx, stage);
+          else show(pi, ctx, `${stage}…`);
+        };
+        try {
+          const draft = await buildInitial(pi, ctx, store.root, signal, phase);
+          signal.throwIfAborted();
+          phase("Saving journey");
+          const saved = store.initialize(draft);
+          refresh(ctx, store, saved);
+          show(pi, ctx, `${saved.goal.title} · Curriculum saved. Open /journey path to see the schedule.`);
+          phase("Starting lesson");
+          try { await openLesson(ctx, store, saved, signal); }
+          catch (error) {
+            if (signal.aborted || error instanceof Cancelled) throw error;
+            throw new Error(`Journey is saved. Use /journey next to retry the first lesson. ${message(error)}`);
+          }
+        } catch (error) {
+          if (!shuttingDown) status(ctx, findWorkspace(ctx.cwd));
+          throw error;
+        }
       });
       return;
     }
     if (workspace.status !== "ready") throw new Error(workspace.status === "blocked" ? workspace.error : "No journey found. Open /journey to begin.");
     const store = new Store(workspace.root);
     const current = workspace.state;
-    if (!sub) {
+    if (!sub || sub === "menu") {
       if (!interactive(ctx)) { show(pi, ctx, renderProgress(current)); return; }
+      if (!sub && (current.current || progress(current).next)) {
+        await ctx.waitForIdle();
+        await run((signal) => openLesson(ctx, store, current, signal));
+        return;
+      }
       const option = await ctx.ui.select(shortLabel(current.goal.title), [...commands.filter((word) => !["cancel", "log", "mode"].includes(word)), "mode tutor", "mode project", "mode off", "help"]);
       if (option) await handle(option, ctx);
       return;
     }
     if (sub === "path" || sub === "progress") {
-      await present(pi, ctx, `Journey ${sub}`, sub === "path" ? renderPath(activePlan(current)) : renderProgress(current));
+      await present(pi, ctx, `Journey ${sub}`, sub === "path" ? renderPath(activePlan(current), current.resources) : renderProgress(current));
       return;
     }
     if (sub === "profile" || sub === "gaps" || sub === "graph") {
@@ -228,12 +257,7 @@ export default function journey(pi: ExtensionAPI): void {
     await ctx.waitForIdle();
     await run(async (signal) => {
       switch (sub) {
-        case "next": {
-          const updated = await startLesson(pi, ctx, store, current, signal);
-          context.setMode(updated.id, "tutor");
-          if (updated !== current) refresh(ctx, store, updated);
-          break;
-        }
+        case "next": await openLesson(ctx, store, current, signal); break;
         case "log": refresh(ctx, store, logTime(store, current, args)); show(pi, ctx, `Logged ${args}.`); break;
         case "done": refresh(ctx, store, await reviewCompletion(ctx, store, current)); break;
         case "assess": { const updated = await assess(pi, ctx, store, current, signal); if (updated !== current) refresh(ctx, store, updated); break; }
@@ -279,7 +303,7 @@ export default function journey(pi: ExtensionAPI): void {
 
   pi.registerCommand("journey", {
     description: "Open the local Journey learning workspace",
-    getArgumentCompletions: (prefix) => [...commands, "init --nested", "agents", "help"].filter((value) => value.startsWith(prefix)).map((value) => ({ value, label: value })),
+    getArgumentCompletions: (prefix) => [...commands, "menu", "init --nested", "agents", "help"].filter((value) => value.startsWith(prefix)).map((value) => ({ value, label: value })),
     handler: async (args, ctx) => {
       try { await handle(args, ctx); }
       catch (error) {

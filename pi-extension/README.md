@@ -14,30 +14,39 @@ For an example brief and a complete walkthrough, see [Synthetic project journey]
 
 | Command | Action |
 | --- | --- |
-| `/journey` | Open the menu or start the cancellable setup wizard. |
+| `/journey` | Start setup in a new folder, or go straight to the current lesson in an existing journey. |
+| `/journey menu` | Open the command menu. |
 | `/journey init --nested` | Start a distinct journey at the current child folder. |
 | `/journey profile`, `gaps`, `graph`, `path`, `progress` | Read local views. Add `edit` after `profile`, `gaps`, or `graph` to review corrections. |
-| `/journey next` | Open the current or first ready lesson and enable tutor mode. |
+| `/journey next` | Show the current or first ready lesson in chat and enable tutor mode. |
 | `/journey assess`, `log 45m`, `done` | Review an answer or artifact, record time, or review completion or skipping. |
 | `/journey replan`, `review` | Preview a revised plan or review a request staged by tutor chat. |
 | `/journey mode tutor`, `mode project`, `mode off` | Choose how Pi receives Journey guidance in this session. |
-| `/journey export`, `widget`, `agents` | Regenerate reports, toggle the next-action widget, or explicitly create an absent `AGENTS.md`. |
+| `/journey export`, `widget`, `agents` | Regenerate reports, toggle the top-right progress bar, or explicitly create an absent `AGENTS.md`. |
 | `/journey link`, `research` | Associate an existing local note or project, or check an official documentation URL. |
 | `/journey doctor`, `cancel` | Inspect workspace health or cancel an in-progress Journey operation. |
 
 Use native Pi dialogs for editing and review. The editor also displays complete previews. Close a preview to return to the surrounding menu. Changes typed into a preview are discarded. Use the explicit edit actions to propose changes.
 
-During setup, the study start date defaults to today in your local time zone. Edit the date if you want to start on a different day. Journey infers a short title from your optional learning brief and any reviewed goal source.
+Put a clearly named `job-description.md` or `job.txt` in the folder, alongside an optional `CV.pdf` or `resume.txt`. Run `/journey`, enter a duration such as `8 weeks` or `3 months`, then enter your study hours per week. The duration prompt lists the sources and selected Pi model. Press Enter on either prompt to use its default of six months or ten hours per week. The start date is today in your local time zone. When there is no clear job file, choose an existing source or paste a learning goal.
 
-The closest journey above Pi's working directory owns the session. Start with `project` mode for ordinary coding. Tutor mode offers a small, scoped context tool and staged updates. A fresh Pi session defaults to project mode and reloads the saved progress. Tutors adapt the current objective and can offer diagnostics, hints, and rubric feedback. Open `/journey review` when chat stages a change. Startup and the local views use zero model requests. Pi may have its own update and catalog activity. Use `--offline` to suppress that startup traffic.
+Journey runs the original job-preparation skill to produce `learning/obsidian.md` with the eight curriculum sections and three appendices. It validates the note, converts the published week assignments, deliverables, and checks into Journey's JSON state, then saves both and opens the first lesson. Use `/journey path` for the saved schedule and `/journey replan` to change the dates, hours, or scope afterward.
+
+The top-right progress bar shows setup and lesson generation stages, then shows how many activities you have completed. Use `/journey widget off` to hide it for the current session.
+
+The closest journey above Pi's working directory owns the session. Opening Pi in a folder with a saved current lesson shows it in the terminal and enables tutor mode without a model request. `/journey` and `/journey next` open the current lesson or start the first ready one. The lesson shows the outcome, teaching body, worked example, and practice checklist. A Markdown copy is available under `learning/lessons/`.
+
+Tutor mode uses the tutor prompt from Appendix B of the saved note as system guidance, with current progress supplied by Journey. Use `/journey mode project` for ordinary coding and `/journey review` when chat stages a change. Pi may have its own update and catalog activity. Use `--offline` to suppress that startup traffic.
 
 ## Files and model visibility
 
 `.journey/` contains the authoritative snapshot, plan versions, evidence, and local recovery material. Store it on a local filesystem with normal file locking and atomic replacement. `learning/` contains derived Markdown reports, lessons, and sanitized assessment summaries. Existing user edits and unrelated files require a reviewed replacement or another destination. Git ignore settings, original inputs, notes, and projects are under your control. Consider excluding privately owned data and original sources before publishing a workspace.
 
-Select text, Markdown, or a selectable-text PDF locally. Review excerpts before submitting them to Pi's selected provider. The PDF reader supports files up to 12 MiB and 40 pages. For scanned, encrypted, oversized, or unreadable files, paste an accessible extraction. `research` checks an explicitly chosen URL from the supported public documentation hosts. It records accessibility. Provider-suggested resources remain unverified until checked.
+Setup sends bounded excerpts from the listed files to Pi's selected provider after you submit the duration and weekly study hours. The PDF reader supports selectable-text files up to 12 MiB and 40 pages. For scanned, encrypted, oversized, or unreadable goal files, paste an accessible extraction.
 
-Explicit planning, lesson generation, and assessment send a text prompt through Pi using your selected model. Journey validates the JSON response locally and requests one repair if the draft is invalid. Pi sends only the reviewed inputs and drafting instructions for these turns, with tools disabled for drafting. The session history records a brief status message in place of the prompt and draft. Provider retention and billing follow your Pi model configuration. Ordinary tutor chat uses Pi's conversation history. Switching to `off` stops new Journey prompt enrichment.
+During research, Journey derives short public queries about competencies, documentation, and books. It searches Bing's RSS results and asks the curriculum model to call `journey_webfetch` in Pi. That tool reads selected public HTTPS pages through Journey's bundled MCP fetcher. It takes an empty argument object and receives the previously selected URLs and short topics internally. When a model skips the call, Journey reads the pages and supplies the excerpts directly. Appendix C cites the pages used and records access limits. Use `/journey research` to check an individual supported URL and record accessibility.
+
+Planning, lesson generation, and assessment use Pi's selected model. Journey validates the Obsidian note and JSON responses locally and requests one repair when validation fails. Each model request gets up to ten minutes, including the repair request if needed. Pi sends the inputs scoped to that request with tools disabled for drafting. The session history records a brief status message for a draft. Provider retention and billing follow your Pi model configuration. Ordinary tutor chat uses Pi's conversation history. Switching to `off` stops new Journey prompt enrichment.
 
 Use assessment's explicit verification option to run a command you choose and review locally. Journey records its actual exit status and bounded output. Self-report, assistant-provided solutions, assessed evidence, and completed activities are tracked independently.
 

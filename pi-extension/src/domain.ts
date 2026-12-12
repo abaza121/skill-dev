@@ -155,10 +155,17 @@ function validateCurriculum(profile: Baseline, input: Curriculum) {
   const objectives = index(work.objectives, (item) => item.id, "objective ID");
   const activities = index(work.activities, (item) => item.id, "activity ID");
   for (const objective of work.objectives) {
-    if (!skills.has(objective.skillId) || objective.requirements.some((id) => requirements.get(id)?.skillId !== objective.skillId)) {
-      throw new Error(`Invalid objective references for ${objective.id}.`);
+    if (!skills.has(objective.skillId)) throw new Error(`Objective ${objective.id} uses undeclared skill ${objective.skillId}.`);
+    for (const id of objective.requirements) {
+      const requirement = requirements.get(id);
+      if (!requirement) throw new Error(`Objective ${objective.id} links to undeclared requirement ${id}.`);
+      if (requirement.skillId !== objective.skillId) {
+        throw new Error(`Objective ${objective.id} uses skill ${objective.skillId}, but requirement ${id} targets ${requirement.skillId}.`);
+      }
+      if (objective.depth < requirement.depth) {
+        throw new Error(`Objective ${objective.id} has depth ${objective.depth}, but requirement ${id} needs ${requirement.depth}.`);
+      }
     }
-    if (objective.requirements.some((id) => objective.depth < (requirements.get(id)?.depth ?? 0))) throw new Error(`Objective ${objective.id} is below the targeted level.`);
   }
   for (const activity of work.activities) {
     if (!activity.objectives.length || activity.objectives.some((id) => !objectives.has(id)) || activity.predecessors.some((id) => !activities.has(id))) {
@@ -170,7 +177,8 @@ function validateCurriculum(profile: Baseline, input: Curriculum) {
   return { work, objectives, activities };
 }
 
-export function plan(goal: Goal, profile: Baseline, input: Curriculum, assessed: Iterable<[string, number]>, version = 1, carried: string[] = []): Plan {
+export function plan(goal: Goal, profile: Baseline, input: Curriculum, assessed: Iterable<[string, number]>, version = 1, carried: string[] = [],
+  fixedWeeks?: ReadonlyMap<string, number>): Plan {
   const capacity = calendar(goal);
   const { work, objectives, activities } = validateCurriculum(profile, input);
   const evidence = new Map(assessed);
@@ -213,7 +221,8 @@ export function plan(goal: Goal, profile: Baseline, input: Curriculum, assessed:
     const item = ready[0];
     pending.splice(pending.indexOf(item), 1);
     const earliest = Math.max(1, ...dependencies.get(item.id)!.map((parent) => scheduled.get(parent)!));
-    const slot = remaining.findIndex((minutes, index) => index + 1 >= earliest && minutes >= item.minutes);
+    const fixed = fixedWeeks?.get(item.id);
+    const slot = remaining.findIndex((minutes, index) => index + 1 >= earliest && minutes >= item.minutes && (fixed === undefined || fixed === index + 1));
     if (slot < 0) {
       omissions.push({ subject: item.id, reason: "The activity does not fit an available week. Split it or adjust scope/capacity." });
       continue;
@@ -263,7 +272,7 @@ export function validateAssessment(activity: Activity, result: Assessment, assis
 export function initialState(goal: Goal, baseline: Baseline, sources: Source[], firstPlan: Plan): State {
   const now = new Date().toISOString();
   return { schema: 1, id: randomUUID(), revision: 1, createdAt: now, updatedAt: now, sources, goal, baseline, plans: [firstPlan],
-    current: null, progress: [], attempts: [], logs: [], lessons: [], links: [], resources: [], history: [{ revision: 1, reason: "Approved initial plan", at: now }] };
+    current: null, progress: [], attempts: [], logs: [], lessons: [], links: [], resources: [], history: [{ revision: 1, reason: "Created initial plan", at: now }] };
 }
 
 export function validateState(data: unknown): State {
